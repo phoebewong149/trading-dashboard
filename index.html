@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>交易儀表板</title>
+<style>
+:root{--bg:#0e1117;--card:#161b22;--bd:#2a313c;--tx:#e6edf3;--mu:#8b949e;--g:#3fb950;--r:#f85149;--b:#58a6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+header{padding:20px 28px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{margin:0;font-size:20px}.sub{color:var(--mu);font-size:12px}
+nav{display:flex;gap:6px;padding:12px 28px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+nav button{background:none;border:1px solid var(--bd);color:var(--mu);padding:6px 14px;border-radius:6px;cursor:pointer}
+nav button.on{background:var(--b);color:#fff;border-color:var(--b)}
+main{padding:20px 28px;max-width:1280px;margin:auto}
+.grid{display:grid;gap:14px}.k{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(380px,1fr));margin-top:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--mu);font-weight:500}
+.v{font-size:24px;font-weight:600}.g{color:var(--g)}.r{color:var(--r)}
+svg{width:100%;height:220px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--bd)}th:first-child,td:first-child{text-align:left}
+th{color:var(--mu);font-weight:500;cursor:pointer;position:sticky;top:0;background:var(--card)}
+.sc{max-height:340px;overflow:auto}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal div{padding:4px;border-radius:4px;font-size:11px;min-height:38px;background:#1c222b}
+.cal .h{background:none;color:var(--mu);min-height:0;text-align:center}
+.mn{display:flex;justify-content:space-between;margin-bottom:6px}.mn button{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:4px;cursor:pointer}
+footer{color:var(--mu);font-size:11px;padding:20px 28px}
+</style></head><body>
+<header><div><h1>📊 交易儀表板</h1><div class="sub">數據只存在你的瀏覽器 · 以 HKD 計(USD×7.8、EUR×8.8 概算)</div></div><div class="sub"><span id="gen"></span> <label style="cursor:pointer;border:1px solid #2a313c;padding:4px 10px;border-radius:6px">匯入數據 JSON<input type="file" id="imp" accept=".json" hidden></label></div></header>
+<nav id="nav"></nav><main>
+<div class="grid k" id="kpi"></div>
+<div class="grid two"><div class="card"><h3>累計已實現損益 (HKD)</h3><svg id="eq" viewBox="0 0 600 220" preserveAspectRatio="none"></svg></div>
+<div class="card"><h3>每月損益 (HKD)</h3><svg id="mo" viewBox="0 0 600 220" preserveAspectRatio="none"></svg></div></div>
+<div class="grid two"><div class="card"><h3>損益日曆</h3><div class="mn"><button id="pm">◀</button><b id="ml"></b><button id="nm">▶</button></div><div class="cal" id="cal"></div></div>
+<div class="card"><h3>按股票統計 (點表頭排序)</h3><div class="sc"><table id="sym"></table></div></div></div>
+<div class="card" style="margin-top:14px"><h3>最近成交</h3><div class="sc"><table id="fl"></table></div></div>
+</main><footer>損益取自 IBKR 賬單「已實現的損益」(已含佣金)。勝負以「同一股票同一日」合併計算。僅供個人紀錄,非投資建議。</footer>
+<script>
+let F=JSON.parse(localStorage.getItem('tdF')||'[]');
+const fmt=n=>(n<0?'-':'')+Math.abs(n).toLocaleString('en',{maximumFractionDigits:0});
+const cl=n=>n>0?'g':n<0?'r':'';
+let range='ALL';
+const ranges=[['ALL','全年'],['Q1','Q1'],['Q2','Q2'],['Q3','Q3'],['Q4','Q4'],['3M','近3個月']];
+function inR(d){if(range=='ALL')return true;if(range[0]=='Q'){const m=+d.slice(5,7);return Math.ceil(m/3)==+range[1]}return d>='2026-09-10'}
+function data(){return F.filter(f=>inR(f.d))}
+function render(){
+ const D=data(),cl_=D.filter(f=>f.pnl!=0);
+ const pnl=D.reduce((a,f)=>a+f.pnl,0),fee=D.reduce((a,f)=>a+f.fee,0);
+ const tr={};cl_.forEach(f=>{const k=f.s+f.d;tr[k]=(tr[k]||0)+f.pnl});
+ const T=Object.values(tr),w=T.filter(x=>x>0),l=T.filter(x=>x<0);
+ const aw=w.length?w.reduce((a,b)=>a+b)/w.length:0,al=l.length?l.reduce((a,b)=>a+b)/l.length:0;
+ const pf=l.length?w.reduce((a,b)=>a+b,0)/-l.reduce((a,b)=>a+b):0;
+ const K=[['淨已實現損益',fmt(pnl),cl(pnl)],['成交筆數',D.length],['交易次數(股票×日)',T.length],['勝率',T.length?(w.length/T.length*100).toFixed(1)+'%':'-'],
+ ['平均獲利',fmt(aw),'g'],['平均虧損',fmt(al),'r'],['盈虧比 Profit Factor',pf.toFixed(2)],['總佣金',fmt(-fee),'r']];
+ kpi.innerHTML=K.map(k=>`<div class="card"><h3>${k[0]}</h3><div class="v ${k[2]||''}">${k[1]}</div></div>`).join('');
+ const day={};cl_.forEach(f=>day[f.d]=(day[f.d]||0)+f.pnl);
+ const ds=Object.keys(day).sort();let c=0;const pts=ds.map(d=>[d,c+=day[d]]);
+ line(eq,pts.map(p=>p[1]));
+ const mo={};ds.forEach(d=>mo[d.slice(0,7)]=(mo[d.slice(0,7)]||0)+day[d]);bars(document.getElementById('mo'),mo);
+ window.DAY=day;calR();
+ const S={};cl_.forEach(f=>{const s=S[f.s]||(S[f.s]={s:f.s,n:0,pnl:0,w:0});s.n++;s.pnl+=f.pnl;if(f.pnl>0)s.w++});
+ window.SY=Object.values(S);symR('pnl',-1);
+ const L=D.slice().reverse().slice(0,150);
+ fl.innerHTML='<tr><th>日期</th><th>時間</th><th>代碼</th><th>買/賣</th><th>數量</th><th>價格</th><th>損益(HKD)</th></tr>'+L.map(f=>`<tr><td>${f.d}</td><td>${f.t}</td><td>${f.s}</td><td class="${f.q>0?'g':'r'}">${f.q>0?'買':'賣'}</td><td>${Math.abs(f.q)}</td><td>${f.p}</td><td class="${cl(f.pnl)}">${f.pnl?fmt(f.pnl):'-'}</td></tr>`).join('');
+}
+function line(svg,v){if(!v.length){svg.innerHTML='';return}const mn=Math.min(0,...v),mx=Math.max(0,...v),H=200,W=600,y=x=>10+(mx-x)/(mx-mn||1)*(H-20);
+ const p=v.map((x,i)=>`${i/(v.length-1||1)*W},${y(x)}`).join(' ');
+ svg.innerHTML=`<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#2a313c"/><polyline points="${p}" fill="none" stroke="${v[v.length-1]>=0?'#3fb950':'#f85149'}" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="4" y="14" fill="#8b949e" font-size="11">${fmt(mx)}</text><text x="4" y="${H}" fill="#8b949e" font-size="11">${fmt(mn)}</text>`}
+function bars(svg,m){const k=Object.keys(m).sort();if(!k.length){svg.innerHTML='';return}const v=k.map(x=>m[x]),mn=Math.min(0,...v),mx=Math.max(0,...v),H=190,W=600,y=x=>10+(mx-x)/(mx-mn||1)*(H-20),bw=W/k.length;
+ svg.innerHTML=`<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#2a313c"/>`+k.map((x,i)=>`<rect x="${i*bw+6}" width="${bw-12}" y="${Math.min(y(v[i]),y(0))}" height="${Math.abs(y(v[i])-y(0))||1}" fill="${v[i]>=0?'#3fb950':'#f85149'}"/><text x="${i*bw+bw/2}" y="213" fill="#8b949e" font-size="11" text-anchor="middle">${x.slice(5)}</text>`).join('')}
+let cm=new Date(2026,11,1);
+function calR(){const y=cm.getFullYear(),m=cm.getMonth();ml.textContent=y+'-'+String(m+1).padStart(2,'0');
+ let h=['日','一','二','三','四','五','六'].map(x=>`<div class="h">${x}</div>`).join('');
+ const f=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();h+='<div></div>'.repeat(f);
+ for(let i=1;i<=n;i++){const k=`${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`,v=DAY[k];
+ const bg=v==null?'':`background:rgba(${v>0?'63,185,80':'248,81,73'},${Math.min(.65,.15+Math.abs(v)/3000)})`;
+ h+=`<div style="${bg}">${i}<br><b>${v==null?'':fmt(v)}</b></div>`}cal.innerHTML=h}
+pm.onclick=()=>{cm=new Date(cm.getFullYear(),cm.getMonth()-1,1);calR()};nm.onclick=()=>{cm=new Date(cm.getFullYear(),cm.getMonth()+1,1);calR()};
+function symR(key,dir){SY.sort((a,b)=>(a[key]>b[key]?1:-1)*dir*(typeof a[key]=='string'?-1:1));
+ sym.innerHTML=`<tr><th onclick="symR('s',1)">代碼</th><th onclick="symR('n',-1)">次數</th><th onclick="symR('w',-1)">勝</th><th onclick="symR('pnl',-1)">損益(HKD)</th></tr>`+SY.map(s=>`<tr><td>${s.s}</td><td>${s.n}</td><td>${s.w}</td><td class="${cl(s.pnl)}">${fmt(s.pnl)}</td></tr>`).join('')}
+nav.innerHTML=ranges.map(r=>`<button data-r="${r[0]}" class="${r[0]==range?'on':''}">${r[1]}</button>`).join('');
+nav.onclick=e=>{if(!e.target.dataset.r)return;range=e.target.dataset.r;[...nav.children].forEach(b=>b.classList.toggle('on',b.dataset.r==range));render()};
+imp.onchange=e=>{const r=new FileReader();r.onload=()=>{F=JSON.parse(r.result);localStorage.setItem('tdF',JSON.stringify(F));gen.textContent='成交 '+F.length+' 筆';render()};r.readAsText(e.target.files[0])};
+gen.textContent='成交 '+F.length+' 筆';render();
+</script></body></html>
